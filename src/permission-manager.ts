@@ -263,10 +263,16 @@ export class PermissionManager {
       value = result.value;
     }
 
-    // For MCP, replace the normalizer's fallback target with the actual
-    // matched candidate value so PermissionCheckResult.target is accurate.
-    const extras =
-      surface === "mcp" ? { ...resultExtras, target: value } : resultExtras;
+    // Replace the normalizer's fallback with the actual matched value so
+    // PermissionCheckResult carries the specific segment/target, not the
+    // original aggregate. This ensures pattern suggestions use the segment
+    // that triggered the most-restrictive rule.
+    let extras = resultExtras;
+    if (surface === "mcp") {
+      extras = { ...resultExtras, target: value };
+    } else if (surface === "bash" && useMostRestrictive) {
+      extras = { ...resultExtras, command: value };
+    }
 
     return {
       toolName,
