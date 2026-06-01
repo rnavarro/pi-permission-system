@@ -2,6 +2,17 @@ import type { SkillPromptEntry } from "./skill-prompt-sanitizer";
 import { formatToolInputForPrompt } from "./tool-input-preview";
 import type { PermissionCheckResult } from "./types";
 
+const BOLD = "\x1b[1m";
+const DIM = "\x1b[2m";
+const CYAN = "\x1b[36m";
+const RESET = "\x1b[0m";
+
+function truncateBashCommand(command: string, maxLen = 200): string {
+  const oneLine = command.replace(/\n/g, " ").replace(/\s+/g, " ").trim();
+  if (oneLine.length <= maxLen) return oneLine;
+  return `${oneLine.slice(0, maxLen)}...`;
+}
+
 export function formatMissingToolNameReason(): string {
   return "Tool call was blocked because no tool name was provided. Use a registered tool name from pi.getAllTools().";
 }
@@ -83,25 +94,42 @@ export function formatAskPrompt(
   const subject = agentName ? `Agent '${agentName}'` : "Current agent";
 
   if (result.toolName === "bash") {
-    const patternInfo = result.matchedPattern
-      ? ` (matched '${result.matchedPattern}')`
+    const pattern = result.matchedPattern
+      ? `${DIM}(matched '${result.matchedPattern}')${RESET}`
       : "";
-    return `${subject} requested bash command '${result.command || ""}'${patternInfo}. Allow this command?`;
+    return [
+      `${BOLD}Bash command${RESET} ${pattern}`,
+      "",
+      `  ${CYAN}${truncateBashCommand(result.command || "")}${RESET}`,
+      "",
+      `${subject} wants to run this command. Allow?`,
+    ].join("\n");
   }
 
   if ((result.source === "mcp" || result.toolName === "mcp") && result.target) {
-    const patternInfo = result.matchedPattern
-      ? ` (matched '${result.matchedPattern}')`
+    const pattern = result.matchedPattern
+      ? `${DIM}(matched '${result.matchedPattern}')${RESET}`
       : "";
-    return `${subject} requested MCP target '${result.target}'${patternInfo}. Allow this call?`;
+    return [
+      `${BOLD}MCP tool call${RESET} ${pattern}`,
+      "",
+      `  ${CYAN}${result.target}${RESET}`,
+      "",
+      `${subject} wants to call this MCP target. Allow?`,
+    ].join("\n");
   }
 
-  const patternInfo = result.matchedPattern
-    ? ` (matched '${result.matchedPattern}')`
+  const pattern = result.matchedPattern
+    ? `${DIM}(matched '${result.matchedPattern}')${RESET}`
     : "";
   const inputPreview = formatToolInputForPrompt(result.toolName, input);
-  const inputSuffix = inputPreview ? ` ${inputPreview}` : "";
-  return `${subject} requested tool '${result.toolName}'${patternInfo}${inputSuffix}. Allow this call?`;
+  const inputSuffix = inputPreview ? `\n  ${DIM}${inputPreview}${RESET}` : "";
+  return [
+    `${BOLD}Tool: ${result.toolName}${RESET} ${pattern}`,
+    inputSuffix,
+    "",
+    `${subject} wants to use this tool. Allow?`,
+  ].join("\n");
 }
 
 export function formatSkillAskPrompt(

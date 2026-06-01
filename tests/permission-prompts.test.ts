@@ -209,7 +209,7 @@ describe("formatAskPrompt", () => {
       toolResult("bash", { command: "git status" }),
     );
     expect(result).toContain("git status");
-    expect(result).toContain("Allow this command?");
+    expect(result).toContain("Allow?");
     expect(mockedFormatToolInput).not.toHaveBeenCalled();
   });
 
@@ -223,7 +223,7 @@ describe("formatAskPrompt", () => {
   test("formats MCP prompt with target", () => {
     const result = formatAskPrompt(mcpResult("server:query"));
     expect(result).toContain("server:query");
-    expect(result).toContain("Allow this call?");
+    expect(result).toContain("Allow?");
     expect(mockedFormatToolInput).not.toHaveBeenCalled();
   });
 
@@ -243,7 +243,7 @@ describe("formatAskPrompt", () => {
       path: "/src/foo.ts",
     });
     expect(result).toContain("for '/src/foo.ts'");
-    expect(result).toContain("Allow this call?");
+    expect(result).toContain("Allow?");
   });
 
   test("omits input suffix when formatToolInputForPrompt returns empty string", () => {
