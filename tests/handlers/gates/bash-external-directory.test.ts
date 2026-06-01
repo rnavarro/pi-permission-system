@@ -105,8 +105,8 @@ describe("describeBashExternalDirectoryGate", () => {
     const checkPermission = vi
       .fn()
       .mockImplementation((surface: string, input: Record<string, unknown>) => {
-        // Path-specific check returns session for coverage filtering
-        if (input.path) return makeCheckResult("allow", { source: "special" });
+        // Path-specific check returns ask (uncovered)
+        if (input.path) return makeCheckResult("ask", { source: "special" });
         // Config-level check (no path) returns deny
         return makeCheckResult("deny");
       });
@@ -167,6 +167,41 @@ describe("describeBashExternalDirectoryGate", () => {
       toolName: "bash",
       command: "cat /outside/project/file.ts",
     });
+  });
+
+  it("returns GateBypass when all external paths are config-allowed", async () => {
+    const checkPermission = vi
+      .fn()
+      .mockReturnValue(makeCheckResult("allow", { source: "config" }));
+    const result = await describeBashExternalDirectoryGate(
+      makeTcc(),
+      checkPermission,
+      vi.fn().mockReturnValue([]),
+    );
+    expect(result).not.toBeNull();
+    expect(isGateBypass(result)).toBe(true);
+    const bypass = result as GateBypass;
+    expect(bypass.action).toBe("allow");
+  });
+
+  it("skips config-allowed paths and only prompts for uncovered ones", async () => {
+    const checkPermission = vi
+      .fn()
+      .mockImplementation((surface: string, input: Record<string, unknown>) => {
+        if (input.path === "/outside/a.ts") {
+          return makeCheckResult("allow", { source: "config" });
+        }
+        return makeCheckResult("ask");
+      });
+    const result = await describeBashExternalDirectoryGate(
+      makeTcc({ input: { command: "diff /outside/a.ts /outside/b.ts" } }),
+      checkPermission,
+      vi.fn().mockReturnValue([]),
+    );
+    expect(isGateDescriptor(result)).toBe(true);
+    const desc = result as GateDescriptor;
+    const patterns = (desc.sessionApproval as { patterns: string[] }).patterns;
+    expect(patterns.length).toBe(1);
   });
 
   it("only includes uncovered paths when some are session-covered", async () => {
