@@ -3,6 +3,18 @@ import { createMcpPermissionTargets } from "./mcp-targets";
 import { getPathBearingToolPath, PATH_BEARING_TOOLS } from "./path-utils";
 
 /**
+ * Strip lines that are pure shell comments (`# ...`) from a bash command
+ * so wildcard pattern matching operates on the actual command, not a
+ * comment prefix that agents frequently prepend.
+ */
+function stripBashCommentLines(command: string): string {
+  const lines = command.split("\n");
+  const meaningful = lines.filter((line) => !/^\s*#/.test(line));
+  if (meaningful.length === 0) return command;
+  return meaningful.join("\n").trim();
+}
+
+/**
  * Construct a surface-appropriate input object from a raw value string.
  *
  * This is the inverse of `normalizeInput()` — it builds the minimal input
@@ -93,9 +105,10 @@ export function normalizeInput(
   if (toolName === "bash") {
     const record = toRecord(input);
     const command = typeof record.command === "string" ? record.command : "";
+    const matchValue = stripBashCommentLines(command);
     return {
       surface: "bash",
-      values: [command],
+      values: [matchValue],
       resultExtras: { command },
     };
   }
