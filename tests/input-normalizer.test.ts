@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeInput } from "../src/input-normalizer";
 import { createMcpPermissionTargets } from "../src/mcp-targets";
+import { wildcardMatch } from "../src/wildcard-matcher";
 
 describe("normalizeInput — non-MCP surfaces", () => {
   describe("special / path", () => {
@@ -117,6 +118,21 @@ describe("normalizeInput — non-MCP surfaces", () => {
       const result = normalizeInput("bash", { command: cmd }, []);
       expect(result.values).toEqual(["# just a comment"]);
     });
+
+    it("comment-prefixed git commit normalizes to bare git commit for pattern matching", () => {
+      const cmd = '# Commit the refactor\ngit commit -m "refactor: decompose bridge.ts"';
+      const result = normalizeInput("bash", { command: cmd }, []);
+      expect(result.values[0]).toMatch(/^git commit/);
+      expect(result.values[0]).not.toMatch(/^#/);
+    });
+
+    it("comment-prefixed git add + commit chain normalizes for matching", () => {
+      const cmd = '# Stage and commit\ngit add -A && git commit -m "fix: something"';
+      const result = normalizeInput("bash", { command: cmd }, []);
+      expect(result.values[0]).toContain("git add");
+      expect(result.values[0]).toContain("git commit");
+      expect(result.values[0]).not.toMatch(/^#/);
+    });
   });
 
   describe("path-bearing tools (read, write, edit, grep, find, ls)", () => {
@@ -231,5 +247,49 @@ describe("normalizeInput — MCP surface", () => {
     expect(result.values).toContain("mcp_connect_exa");
     expect(result.values).toContain("mcp_connect");
     expect(result.values.at(-1)).toBe("mcp");
+  });
+});
+
+describe("normalizeInput + wildcardMatch integration — comment-prefixed bash commands match config patterns", () => {
+  it("comment-prefixed 'git commit' matches 'git commit *' pattern", () => {
+    const cmd = '# Commit the refactor\ngit commit -m "refactor: decompose"';
+    const result = normalizeInput("bash", { command: cmd }, []);
+    expect(wildcardMatch("git commit *", result.values[0])).toBe(true);
+  });
+
+  it("comment-prefixed 'git push' matches 'git push *' pattern", () => {
+    const cmd = "# Push to remote\ngit push origin main";
+    const result = normalizeInput("bash", { command: cmd }, []);
+    expect(wildcardMatch("git push *", result.values[0])).toBe(true);
+  });
+
+  it("comment-prefixed 'rm -rf' matches 'rm *' pattern", () => {
+    const cmd = "# Clean build artifacts\nrm -rf ./dist";
+    const result = normalizeInput("bash", { command: cmd }, []);
+    expect(wildcardMatch("rm *", result.values[0])).toBe(true);
+  });
+
+  it("multi-comment 'git merge' matches 'git merge *' pattern", () => {
+    const cmd = "# Merge feature branch\n# Into main\ngit merge --no-ff feat/dialog";
+    const result = normalizeInput("bash", { command: cmd }, []);
+    expect(wildcardMatch("git merge *", result.values[0])).toBe(true);
+  });
+
+  it("bare 'git commit' (no comment) still matches 'git commit *'", () => {
+    const cmd = 'git commit -m "test"';
+    const result = normalizeInput("bash", { command: cmd }, []);
+    expect(wildcardMatch("git commit *", result.values[0])).toBe(true);
+  });
+
+  it("comment-prefixed 'ls' matches 'ls *' allow pattern", () => {
+    const cmd = "# List files\nls -la /home/rnavarro/workspace";
+    const result = normalizeInput("bash", { command: cmd }, []);
+    expect(wildcardMatch("ls *", result.values[0])).toBe(true);
+  });
+
+  it("comment-only command does NOT match 'git commit *'", () => {
+    const cmd = "# just a comment about git commit";
+    const result = normalizeInput("bash", { command: cmd }, []);
+    expect(wildcardMatch("git commit *", result.values[0])).toBe(false);
   });
 });

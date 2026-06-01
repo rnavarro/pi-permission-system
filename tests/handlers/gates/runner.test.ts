@@ -240,6 +240,54 @@ describe("runGateCheck", () => {
     expect(deps.approveConfigRule).not.toHaveBeenCalled();
   });
 
+  it("prompts when bash git commit resolves to ask from config", async () => {
+    const promptFn = vi
+      .fn()
+      .mockResolvedValue({ approved: true, state: "approved" });
+    const deps = makeRunnerDeps({
+      checkPermission: vi.fn().mockReturnValue(
+        makeCheckResult("ask", {
+          toolName: "bash",
+          source: "bash",
+          matchedPattern: "git commit *",
+        }),
+      ),
+      promptPermission: promptFn,
+    });
+    const descriptor = makeDescriptor({
+      surface: "bash",
+      input: { command: 'git commit -m "test"' },
+      decision: { surface: "bash", value: 'git commit -m "test"' },
+    });
+    const result = await runGateCheck(descriptor, null, "tc-1", deps);
+    expect(result).toEqual({ action: "allow" });
+    expect(promptFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("prompts when comment-prefixed git commit resolves to ask", async () => {
+    const promptFn = vi
+      .fn()
+      .mockResolvedValue({ approved: true, state: "approved" });
+    const deps = makeRunnerDeps({
+      checkPermission: vi.fn().mockReturnValue(
+        makeCheckResult("ask", {
+          toolName: "bash",
+          source: "bash",
+          matchedPattern: "git commit *",
+        }),
+      ),
+      promptPermission: promptFn,
+    });
+    const descriptor = makeDescriptor({
+      surface: "bash",
+      input: { command: '# Commit the changes\ngit commit -m "refactor"' },
+      decision: { surface: "bash", value: '# Commit the changes\ngit commit -m "refactor"' },
+    });
+    const result = await runGateCheck(descriptor, null, "tc-1", deps);
+    expect(result).toEqual({ action: "allow" });
+    expect(promptFn).toHaveBeenCalledTimes(1);
+  });
+
   it("returns block and emits user_denied when ask + user denies", async () => {
     const deps = makeRunnerDeps({
       checkPermission: vi.fn().mockReturnValue(makeCheckResult("ask")),
