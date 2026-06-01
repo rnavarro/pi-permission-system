@@ -45,15 +45,15 @@ export async function describeBashExternalDirectoryGate(
   if (externalPaths.length === 0) return null;
 
   const bashSessionRules = getSessionRuleset();
-  const uncoveredPaths = externalPaths.filter(
-    (p) =>
-      checkPermission(
-        "external_directory",
-        { path: p },
-        tcc.agentName ?? undefined,
-        bashSessionRules,
-      ).source !== "session",
-  );
+  const uncoveredPaths = externalPaths.filter((p) => {
+    const result = checkPermission(
+      "external_directory",
+      { path: p },
+      tcc.agentName ?? undefined,
+      bashSessionRules,
+    );
+    return result.state !== "allow";
+  });
 
   if (uncoveredPaths.length === 0) {
     return {
