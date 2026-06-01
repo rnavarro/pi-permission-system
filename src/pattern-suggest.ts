@@ -2,6 +2,21 @@ import { prefix } from "./bash-arity";
 import { PATH_BEARING_TOOLS } from "./path-utils";
 import { deriveApprovalPattern } from "./session-rules";
 
+/**
+ * Strip leading shell comment lines (`# ...`) and inline trailing comments
+ * from a bash command string so pattern suggestions are based on the actual
+ * command, not a comment prefix.
+ *
+ * Handles multi-line commands where agents prepend `# description\n` before
+ * the real command, and single-line commands with trailing `# comment`.
+ */
+function stripBashComments(command: string): string {
+  const lines = command.split("\n");
+  const meaningful = lines.filter((line) => !/^\s*#/.test(line));
+  if (meaningful.length === 0) return "";
+  return meaningful.join("\n").trim();
+}
+
 /** The suggestion returned for a "Yes, for this session" dialog option. */
 export interface SessionApprovalSuggestion {
   /** The permission surface this approval applies to. */
@@ -26,11 +41,13 @@ export interface SessionApprovalSuggestion {
 export function suggestBashPattern(command: string): string {
   const trimmed = command.trim();
   if (!trimmed) return "";
-  const tokens = trimmed.split(/\s+/);
-  if (tokens.length === 1) return trimmed;
+  const stripped = stripBashComments(trimmed);
+  if (!stripped) return "";
+  const tokens = stripped.split(/\s+/);
+  if (tokens.length === 1) return stripped;
   const meaningful = prefix(tokens);
   if (meaningful.length >= tokens.length) {
-    return `${trimmed}*`;
+    return `${stripped}*`;
   }
   return `${meaningful.join(" ")} *`;
 }
