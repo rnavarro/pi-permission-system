@@ -93,6 +93,47 @@ describe("normalizeInput — non-MCP surfaces", () => {
       expect(result.values).toEqual([""]);
       expect(result.resultExtras).toEqual({ command: "" });
     });
+
+    it("splits && chains into separate values", () => {
+      const cmd = 'git add . && git commit -m "test"';
+      const result = normalizeInput("bash", { command: cmd }, []);
+      expect(result.values).toEqual(["git add .", 'git commit -m "test"']);
+      expect(result.resultExtras).toEqual({ command: cmd });
+    });
+
+    it("splits || chains into separate values", () => {
+      const cmd = "make build || make clean";
+      const result = normalizeInput("bash", { command: cmd }, []);
+      expect(result.values).toEqual(["make build", "make clean"]);
+    });
+
+    it("splits ; chains into separate values", () => {
+      const cmd = "git add .; git commit -m 'fix'";
+      const result = normalizeInput("bash", { command: cmd }, []);
+      expect(result.values).toEqual(["git add .", "git commit -m 'fix'"]);
+    });
+
+    it("splits complex chains with mixed operators", () => {
+      const cmd = 'git add . && git commit -m "chore: add .gitignore" && git switch main && git merge --no-ff chore/add-gitignore';
+      const result = normalizeInput("bash", { command: cmd }, []);
+      expect(result.values).toHaveLength(4);
+      expect(result.values[0]).toBe("git add .");
+      expect(result.values[1]).toBe('git commit -m "chore: add .gitignore"');
+      expect(result.values[2]).toBe("git switch main");
+      expect(result.values[3]).toBe("git merge --no-ff chore/add-gitignore");
+    });
+
+    it("does not split single commands", () => {
+      const cmd = 'git commit -m "test && other"';
+      const result = normalizeInput("bash", { command: cmd }, []);
+      expect(result.values).toHaveLength(1);
+    });
+
+    it("preserves original command in resultExtras for display", () => {
+      const cmd = 'git add . && git commit -m "test"';
+      const result = normalizeInput("bash", { command: cmd }, []);
+      expect(result.resultExtras).toEqual({ command: cmd });
+    });
   });
 
   describe("path-bearing tools (read, write, edit, grep, find, ls)", () => {

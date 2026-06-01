@@ -2,6 +2,78 @@ import { toRecord } from "./common";
 import { createMcpPermissionTargets } from "./mcp-targets";
 import { getPathBearingToolPath, PATH_BEARING_TOOLS } from "./path-utils";
 
+function stripBashCommentLines(command: string): string {
+  const lines = command.split("\n");
+  const meaningful = lines.filter((line) => !/^\s*#/.test(line));
+  if (meaningful.length === 0) return command;
+  return meaningful.join("\n").trim();
+}
+
+/**
+ * Split a bash command on chain operators (&&, ||, ;) into individual
+ * segments for independent permission evaluation. Operators inside
+ * quoted strings are preserved (not split on).
+ */
+function splitBashChain(command: string): string[] {
+  const segments: string[] = [];
+  let current = "";
+  let inSingle = false;
+  let inDouble = false;
+  let escaping = false;
+
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i];
+
+    if (escaping) {
+      current += ch;
+      escaping = false;
+      continue;
+    }
+
+    if (ch === "\\") {
+      current += ch;
+      escaping = true;
+      continue;
+    }
+
+    if (ch === "'" && !inDouble) {
+      inSingle = !inSingle;
+      current += ch;
+      continue;
+    }
+
+    if (ch === '"' && !inSingle) {
+      inDouble = !inDouble;
+      current += ch;
+      continue;
+    }
+
+    if (inSingle || inDouble) {
+      current += ch;
+      continue;
+    }
+
+    if (
+      ch === ";" ||
+      (ch === "&" && command[i + 1] === "&") ||
+      (ch === "|" && command[i + 1] === "|")
+    ) {
+      const trimmed = current.trim();
+      if (trimmed) segments.push(trimmed);
+      current = "";
+      if (ch !== ";") i++;
+      continue;
+    }
+
+    current += ch;
+  }
+
+  const trimmed = current.trim();
+  if (trimmed) segments.push(trimmed);
+
+  return segments.length > 0 ? segments : [command];
+}
+
 /**
  * Construct a surface-appropriate input object from a raw value string.
  *
@@ -93,9 +165,11 @@ export function normalizeInput(
   if (toolName === "bash") {
     const record = toRecord(input);
     const command = typeof record.command === "string" ? record.command : "";
+    const stripped = stripBashCommentLines(command);
+    const segments = splitBashChain(stripped);
     return {
       surface: "bash",
-      values: [command],
+      values: segments,
       resultExtras: { command },
     };
   }

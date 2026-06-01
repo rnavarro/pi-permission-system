@@ -9,7 +9,7 @@ import {
   type ResolvedPolicyPaths,
 } from "./policy-loader";
 import type { Rule, RuleOrigin, Ruleset } from "./rule";
-import { evaluate, evaluateFirst } from "./rule";
+import { evaluate, evaluateFirst, evaluateMostRestrictive } from "./rule";
 import {
   composeRuleset,
   synthesizeBaseline,
@@ -240,7 +240,28 @@ export class PermissionManager {
       this.loader.getConfiguredMcpServerNames(),
     );
 
-    const { rule, value } = evaluateFirst(surface, values, fullRules);
+    // For bash chains (multiple segments), use most-restrictive evaluation
+    // so deny > ask > allow across all segments. For everything else (MCP
+    // multi-candidate, single-value surfaces), use first-match.
+    const useMostRestrictive = surface === "bash" && values.length > 1;
+    let rule: Rule;
+    let value: string;
+
+    if (useMostRestrictive) {
+      const worst = evaluateMostRestrictive(surface, values, fullRules);
+      if (worst) {
+        rule = worst.rule;
+        value = worst.value;
+      } else {
+        const first = evaluateFirst(surface, values, fullRules);
+        rule = first.rule;
+        value = first.value;
+      }
+    } else {
+      const result = evaluateFirst(surface, values, fullRules);
+      rule = result.rule;
+      value = result.value;
+    }
 
     // For MCP, replace the normalizer's fallback target with the actual
     // matched candidate value so PermissionCheckResult.target is accurate.
