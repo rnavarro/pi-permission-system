@@ -2,6 +2,21 @@ import { prefix } from "./bash-arity";
 import { PATH_BEARING_TOOLS } from "./path-utils";
 import { deriveApprovalPattern } from "./session-rules";
 
+/**
+ * Strip leading shell comment lines (`# ...`) and inline trailing comments
+ * from a bash command string so pattern suggestions are based on the actual
+ * command, not a comment prefix.
+ *
+ * Handles multi-line commands where agents prepend `# description\n` before
+ * the real command, and single-line commands with trailing `# comment`.
+ */
+function stripBashComments(command: string): string {
+  const lines = command.split("\n");
+  const meaningful = lines.filter((line) => !/^\s*#/.test(line));
+  if (meaningful.length === 0) return "";
+  return meaningful.join("\n").trim();
+}
+
 /** The suggestion returned for a "Yes, for this session" dialog option. */
 export interface SessionApprovalSuggestion {
   /** The permission surface this approval applies to. */
@@ -10,6 +25,8 @@ export interface SessionApprovalSuggestion {
   pattern: string;
   /** Human-readable label for the "for session" dialog option. */
   label: string;
+  /** Human-readable label for the "always allow" (save to config) dialog option. */
+  configLabel: string;
 }
 
 /**
@@ -26,11 +43,13 @@ export interface SessionApprovalSuggestion {
 export function suggestBashPattern(command: string): string {
   const trimmed = command.trim();
   if (!trimmed) return "";
-  const tokens = trimmed.split(/\s+/);
-  if (tokens.length === 1) return trimmed;
+  const stripped = stripBashComments(trimmed);
+  if (!stripped) return "";
+  const tokens = stripped.split(/\s+/);
+  if (tokens.length === 1) return stripped;
   const meaningful = prefix(tokens);
   if (meaningful.length >= tokens.length) {
-    return `${trimmed}*`;
+    return `${stripped}*`;
   }
   return `${meaningful.join(" ")} *`;
 }
@@ -56,6 +75,27 @@ export function suggestMcpPattern(target: string): string {
   }
 
   return "*";
+}
+
+/** Surface-aware human-readable label for the "always allow" config option. */
+function buildConfigLabel(pattern: string, surface: string): string {
+  switch (surface) {
+    case "bash":
+      return `Yes, always allow bash "${pattern}"`;
+    case "mcp":
+      return `Yes, always allow mcp tool "${pattern}"`;
+    case "skill":
+      return `Yes, always allow skill "${pattern}"`;
+    case "external_directory":
+      return `Yes, always allow external directory "${pattern}"`;
+    case "path":
+      return `Yes, always allow path "${pattern}"`;
+    default:
+      if (PATH_BEARING_TOOLS.has(surface) && pattern !== "*") {
+        return `Yes, always allow ${surface} "${pattern}"`;
+      }
+      return `Yes, always allow tool "${surface}"`;
+  }
 }
 
 /** Surface-aware human-readable labels for the session-approval option. */
@@ -120,5 +160,10 @@ export function suggestSessionPattern(
       break;
   }
 
-  return { surface, pattern, label: buildLabel(pattern, surface) };
+  return {
+    surface,
+    pattern,
+    label: buildLabel(pattern, surface),
+    configLabel: buildConfigLabel(pattern, surface),
+  };
 }

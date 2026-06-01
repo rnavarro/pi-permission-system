@@ -61,6 +61,7 @@ function makeRunnerDeps(
     checkPermission: vi.fn().mockReturnValue(makeCheckResult("allow")),
     getSessionRuleset: vi.fn().mockReturnValue([]),
     approveSessionRule: vi.fn(),
+    approveConfigRule: vi.fn(),
     writeReviewLog: vi.fn(),
     emitDecision: vi.fn(),
     canConfirm: vi.fn().mockReturnValue(true),
@@ -202,6 +203,41 @@ describe("runGateCheck", () => {
       "external_directory",
       "/outside/b/*",
     );
+  });
+
+  it("calls approveConfigRule when user selects approved_for_config", async () => {
+    const deps = makeRunnerDeps({
+      checkPermission: vi.fn().mockReturnValue(makeCheckResult("ask")),
+      promptPermission: vi
+        .fn()
+        .mockResolvedValue({ approved: true, state: "approved_for_config" }),
+    });
+    const descriptor = makeDescriptor({
+      sessionApproval: { surface: "bash", pattern: "rg *" },
+    });
+    const result = await runGateCheck(descriptor, null, "tc-1", deps);
+    expect(result).toEqual({ action: "allow" });
+    expect(deps.approveSessionRule).toHaveBeenCalledWith("bash", "rg *");
+    expect(deps.approveConfigRule).toHaveBeenCalledWith("bash", "rg *");
+    expect(deps.emitDecision).toHaveBeenCalledWith(
+      expect.objectContaining({
+        resolution: "user_approved_for_config",
+      }),
+    );
+  });
+
+  it("does not call approveConfigRule for approved_for_session", async () => {
+    const deps = makeRunnerDeps({
+      checkPermission: vi.fn().mockReturnValue(makeCheckResult("ask")),
+      promptPermission: vi
+        .fn()
+        .mockResolvedValue({ approved: true, state: "approved_for_session" }),
+    });
+    const descriptor = makeDescriptor({
+      sessionApproval: { surface: "bash", pattern: "git push *" },
+    });
+    await runGateCheck(descriptor, null, "tc-1", deps);
+    expect(deps.approveConfigRule).not.toHaveBeenCalled();
   });
 
   it("returns block and emits user_denied when ask + user denies", async () => {

@@ -28,6 +28,8 @@ export interface PromptPermissionDetails {
   toolInputPreview?: string;
   /** Override label for the "for this session" dialog option. */
   sessionLabel?: string;
+  /** Override label for the "always allow" (save to config) dialog option. */
+  configLabel?: string;
 }
 
 /** Mockable contract for permission prompting. */
@@ -63,6 +65,12 @@ export interface PermissionPrompterDeps {
   ): Promise<PermissionPromptDecision>;
 }
 
+interface ExplainerService {
+  explain(command: string, cwd: string): Promise<{ risk: string; reason: string }>;
+}
+
+const EXPLAINER_KEY = Symbol.for("pi-llm-gate:explainer");
+
 /**
  * Encapsulates the full permission-prompt flow:
  *   1. Yolo-mode auto-approval check.
@@ -77,6 +85,10 @@ export interface PermissionPrompterDeps {
 export class PermissionPrompter implements PermissionPrompterApi {
   constructor(private readonly deps: PermissionPrompterDeps) {}
 
+  private static getExplainerService(): ExplainerService | undefined {
+    return (globalThis as Record<symbol, unknown>)[EXPLAINER_KEY] as ExplainerService | undefined;
+  }
+
   async prompt(
     ctx: ExtensionContext,
     details: PromptPermissionDetails,
@@ -88,11 +100,25 @@ export class PermissionPrompter implements PermissionPrompterApi {
 
     this.writeReviewEntry("permission_request.waiting", details);
 
+    const promptOptions: Record<string, unknown> = {};
+    if (details.sessionLabel) promptOptions.sessionLabel = details.sessionLabel;
+    if (details.configLabel) promptOptions.configLabel = details.configLabel;
+
+    const explainService = PermissionPrompter.getExplainerService();
+    if (explainService && details.command) {
+      const cmd = details.command;
+      const cwd = ctx.cwd;
+      promptOptions.explainFn = async () => {
+        const verdict = await explainService.explain(cmd, cwd);
+        return `Risk: ${verdict.risk} -- ${verdict.reason}`;
+      };
+    }
+
     const decision = await confirmPermission(
       ctx,
       details.message,
       this.buildForwardingDeps(),
-      details.sessionLabel ? { sessionLabel: details.sessionLabel } : undefined,
+      Object.keys(promptOptions).length > 0 ? promptOptions : undefined,
     );
 
     this.writeReviewEntry(

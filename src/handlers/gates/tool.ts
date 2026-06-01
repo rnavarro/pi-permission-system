@@ -86,6 +86,7 @@ export function describeToolGate(
       toolCallId: tcc.toolCallId,
       toolName: tcc.toolName,
       sessionLabel: suggestion.label,
+      configLabel: suggestion.configLabel,
       ...permissionLogContext,
     },
     logContext: {

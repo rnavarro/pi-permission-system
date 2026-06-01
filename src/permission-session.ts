@@ -1,9 +1,12 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 import {
   getActiveAgentName,
   getActiveAgentNameFromSystemPrompt,
 } from "./active-agent";
+import { getGlobalConfigPath } from "./config-paths";
+import { stripJsonComments } from "./config-loader";
 import type { PermissionSystemExtensionConfig } from "./extension-config";
 import type { ExtensionPaths } from "./extension-paths";
 import type { ForwardingController } from "./forwarding-manager";
@@ -129,6 +132,49 @@ export class PermissionSession {
 
   approveSessionRule(surface: string, pattern: string): void {
     this.sessionRules.approve(surface, pattern);
+  }
+
+  approveConfigRule(surface: string, pattern: string): void {
+    const configPath = getGlobalConfigPath(this.paths.agentDir);
+    try {
+      let config: Record<string, unknown> = {};
+      if (existsSync(configPath)) {
+        const raw = readFileSync(configPath, "utf-8");
+        config = JSON.parse(stripJsonComments(raw)) as Record<string, unknown>;
+      }
+
+      const permission = (config.permission ?? {}) as Record<string, unknown>;
+
+      if (surface === "bash") {
+        const bash = (typeof permission.bash === "object" && permission.bash !== null
+          ? permission.bash
+          : {}) as Record<string, string>;
+        bash[pattern] = "allow";
+        permission.bash = bash;
+      } else {
+        const surfaceValue = permission[surface];
+        if (typeof surfaceValue === "object" && surfaceValue !== null) {
+          (surfaceValue as Record<string, string>)[pattern] = "allow";
+        } else {
+          permission[surface] = { "*": surfaceValue ?? "ask", [pattern]: "allow" };
+        }
+      }
+
+      config.permission = permission;
+      writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`, "utf-8");
+
+      this.logger.review("permission_request.saved_to_config", {
+        surface,
+        pattern,
+        configPath,
+      });
+    } catch (err) {
+      this.logger.review("permission_request.config_save_failed", {
+        surface,
+        pattern,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   }
 
   // ── Session lifecycle ────────────────────────────────────────────────────

@@ -128,6 +128,7 @@ describe("requestPermissionDecisionFromUi", () => {
     expect(options).toEqual([
       "Yes",
       "Yes, for this session",
+      "Yes, always allow",
       "No",
       "No, provide reason",
     ]);
@@ -170,6 +171,110 @@ describe("requestPermissionDecisionFromUi", () => {
     await requestPermissionDecisionFromUi(ui, "Title", "Message");
     const options = selectFn.mock.calls[0][1] as string[];
     expect(options[1]).toBe("Yes, for this session");
+  });
+
+  it("returns approved_for_config when user selects the always-allow option", async () => {
+    const ui: PermissionDecisionUi = {
+      select: vi.fn().mockResolvedValue("Yes, always allow"),
+      input: vi.fn(),
+    };
+    const result = await requestPermissionDecisionFromUi(
+      ui,
+      "Title",
+      "Message",
+    );
+    expect(result).toEqual({ approved: true, state: "approved_for_config" });
+  });
+
+  it("uses custom configLabel when provided", async () => {
+    const selectFn = vi.fn().mockResolvedValue("Yes");
+    const ui: PermissionDecisionUi = {
+      select: selectFn,
+      input: vi.fn(),
+    };
+    await requestPermissionDecisionFromUi(ui, "Title", "Message", {
+      configLabel: 'Yes, always allow bash "rg *"',
+    });
+    const options = selectFn.mock.calls[0][1] as string[];
+    expect(options[2]).toBe('Yes, always allow bash "rg *"');
+  });
+
+  it("returns approved_for_config when user selects the custom config label", async () => {
+    const customLabel = 'Yes, always allow bash "rg *"';
+    const ui: PermissionDecisionUi = {
+      select: vi.fn().mockResolvedValue(customLabel),
+      input: vi.fn(),
+    };
+    const result = await requestPermissionDecisionFromUi(
+      ui,
+      "Title",
+      "Message",
+      { configLabel: customLabel },
+    );
+    expect(result).toEqual({ approved: true, state: "approved_for_config" });
+  });
+
+  it("includes Explain option when explainFn is provided", async () => {
+    const selectFn = vi.fn().mockResolvedValue("Yes");
+    const ui: PermissionDecisionUi = {
+      select: selectFn,
+      input: vi.fn(),
+    };
+    await requestPermissionDecisionFromUi(ui, "Title", "Message", {
+      explainFn: async () => "Risk: safe -- read-only",
+    });
+    const options = selectFn.mock.calls[0][1] as string[];
+    expect(options).toContain("Explain");
+  });
+
+  it("does not include Explain option when explainFn is not provided", async () => {
+    const selectFn = vi.fn().mockResolvedValue("Yes");
+    const ui: PermissionDecisionUi = {
+      select: selectFn,
+      input: vi.fn(),
+    };
+    await requestPermissionDecisionFromUi(ui, "Title", "Message");
+    const options = selectFn.mock.calls[0][1] as string[];
+    expect(options).not.toContain("Explain");
+  });
+
+  it("calls explainFn and re-prompts when Explain is selected", async () => {
+    const explainFn = vi.fn().mockResolvedValue("Risk: medium -- modifies remote state");
+    const selectFn = vi
+      .fn()
+      .mockResolvedValueOnce("Explain")
+      .mockResolvedValueOnce("Yes");
+    const ui: PermissionDecisionUi = {
+      select: selectFn,
+      input: vi.fn(),
+    };
+    const result = await requestPermissionDecisionFromUi(ui, "Title", "Message", {
+      explainFn,
+    });
+    expect(explainFn).toHaveBeenCalledTimes(1);
+    expect(selectFn).toHaveBeenCalledTimes(2);
+    const secondMessage = selectFn.mock.calls[1][0] as string;
+    expect(secondMessage).toContain("Risk: medium");
+    expect(result).toEqual({ approved: true, state: "approved" });
+  });
+
+  it("re-prompts with fallback message when explainFn throws", async () => {
+    const explainFn = vi.fn().mockRejectedValue(new Error("timeout"));
+    const selectFn = vi
+      .fn()
+      .mockResolvedValueOnce("Explain")
+      .mockResolvedValueOnce("No");
+    const ui: PermissionDecisionUi = {
+      select: selectFn,
+      input: vi.fn(),
+    };
+    const result = await requestPermissionDecisionFromUi(ui, "Title", "Message", {
+      explainFn,
+    });
+    expect(selectFn).toHaveBeenCalledTimes(2);
+    const secondMessage = selectFn.mock.calls[1][0] as string;
+    expect(secondMessage).toContain("(Explanation unavailable)");
+    expect(result).toEqual({ approved: false, state: "denied" });
   });
 });
 

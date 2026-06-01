@@ -94,6 +94,7 @@ export interface GateRunnerDeps {
   ): PermissionCheckResult;
   getSessionRuleset(): Rule[];
   approveSessionRule(surface: string, pattern: string): void;
+  approveConfigRule(surface: string, pattern: string): void;
   writeReviewLog(event: string, details: Record<string, unknown>): void;
   emitDecision(event: PermissionDecisionEvent): void;
   canConfirm(): boolean;

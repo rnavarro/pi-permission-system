@@ -32,12 +32,14 @@ export function deriveResolution(
   hasSession: boolean,
   canConfirm: boolean,
   autoApproved = false,
+  hasConfig = false,
 ): PermissionDecisionResolution {
   if (state === "allow") return "policy_allow";
   if (state === "deny") return "policy_deny";
   // state === "ask"
   if (action === "allow") {
     if (autoApproved) return "auto_approved";
+    if (hasConfig) return "user_approved_for_config";
     return hasSession ? "user_approved_for_session" : "user_approved";
   }
   return canConfirm ? "user_denied" : "confirmation_unavailable";

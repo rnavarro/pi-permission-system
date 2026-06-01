@@ -114,12 +114,15 @@ export class PermissionGateHandler {
     const getSessionRuleset = () => session.getSessionRuleset();
     const approveSessionRule = (surface: string, pattern: string) =>
       session.approveSessionRule(surface, pattern);
+    const approveConfigRule = (surface: string, pattern: string) =>
+      session.approveConfigRule(surface, pattern);
 
     // ── Shared runner deps (built once, reused for all gates) ────────────
     const runnerDeps: GateRunnerDeps = {
       checkPermission,
       getSessionRuleset,
       approveSessionRule,
+      approveConfigRule,
       writeReviewLog,
       emitDecision,
       canConfirm,

@@ -99,9 +99,11 @@ export async function runGateCheck(
     messages: descriptor.messages,
   });
 
-  // 4. Determine whether session approval was granted
+  // 4. Determine whether session/config approval was granted
   const hasSessionApproval =
     gateResult.action === "allow" && gateResult.sessionApproval !== undefined;
+  const hasConfigApproval =
+    gateResult.action === "allow" && gateResult.configApproval !== undefined;
 
   // 5. Emit decision event
   deps.emitDecision({
@@ -114,6 +116,7 @@ export async function runGateCheck(
       hasSessionApproval,
       canConfirm,
       autoApproved,
+      hasConfigApproval,
     ),
     origin: check.origin ?? null,
     agentName: agentName ?? null,
@@ -132,6 +135,21 @@ export async function runGateCheck(
           descriptor.sessionApproval.surface,
           descriptor.sessionApproval.pattern,
         );
+      }
+    }
+  }
+
+  // 7. Persist config approval to global config file
+  if (gateResult.action === "allow" && hasConfigApproval) {
+    if (descriptor.sessionApproval) {
+      const surface = "pattern" in descriptor.sessionApproval
+        ? descriptor.sessionApproval.surface
+        : descriptor.sessionApproval.surface;
+      const pattern = "pattern" in descriptor.sessionApproval
+        ? descriptor.sessionApproval.pattern
+        : descriptor.sessionApproval.patterns[0];
+      if (pattern) {
+        deps.approveConfigRule(surface, pattern);
       }
     }
   }
